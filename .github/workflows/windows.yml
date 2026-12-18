@@ -1,0 +1,30 @@
+name: Testes no Windows
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Preparar o ambiente e conferir o script de entrada
+        shell: cmd
+        run: |
+          call setup.bat --no-pause || exit /b 1
+          if not exist .env exit /b 1
+          call run.bat --help || exit /b 1
+          call run.bat --somente-relacionar --referencia inexistente.xlsx
+          if not "%errorlevel%"=="1" exit /b 1
+          exit /b 0
+      - name: Testar a coleta com Chrome e dados fictícios
+        shell: cmd
+        env:
+          TESTAR_CHROME: "1"
+        run: venv\Scripts\python.exe -m unittest discover -s tests -v

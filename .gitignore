@@ -12,3 +12,8 @@ chromedriver.exe
 *.log
 .DS_Store
 Thumbs.db
+.env.*
+!.env.example
+checkpoint_destinos.json*
+.codex_spreadsheet_work/
+outputs/

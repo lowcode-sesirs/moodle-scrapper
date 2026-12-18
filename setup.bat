@@ -1,67 +1,36 @@
 @echo off
-echo ================================
-echo Criando ambiente virtual...
-echo ================================
+setlocal
+pushd "%~dp0" || exit /b 1
+set "PYTHON=venv\Scripts\python.exe"
+if exist "%PYTHON%" goto instalar
 
-if not exist venv (
-    python -m venv venv
-) else (
-    echo Ambiente virtual ja existe.
+python -c "import sys; sys.exit(sys.version_info < (3, 10))" >nul 2>&1
+if errorlevel 1 goto tentar_launcher
+python -m venv venv || goto erro
+goto instalar
+
+:tentar_launcher
+py -3 -c "import sys; sys.exit(sys.version_info < (3, 10))" >nul 2>&1
+if errorlevel 1 (
+    echo [ERRO] Instale o Python 3.10 ou superior e habilite o launcher ou o PATH.
+    goto erro
 )
+py -3 -m venv venv || goto erro
 
-echo ================================
-echo Ativando ambiente virtual...
-echo ================================
-
-call venv\Scripts\activate.bat
-
-echo ================================
-echo Atualizando pip...
-echo ================================
-
-python -m pip install --upgrade pip
-
-echo ================================
-echo Instalando dependencias...
-echo ================================
-
-pip install -r requirements.txt
-
-echo ================================
-echo VERIFICACAO CHROMEDRIVER
-echo ================================
-
-if exist chromedriver.exe (
-    echo [OK] chromedriver.exe encontrado.
-) else (
-    echo [ERRO] chromedriver.exe NAO encontrado na pasta!
-    echo Coloque o chromedriver.exe na raiz do projeto.
+:instalar
+"%PYTHON%" -c "import sys; sys.exit(sys.version_info < (3, 10))" || goto erro
+"%PYTHON%" -m pip install -r requirements.txt || goto erro
+if not exist .env (
+    copy /y .env.example .env >nul || goto erro
+    echo Preencha o arquivo .env antes de executar run.bat.
 )
+echo Ambiente pronto. O Selenium Manager gerencia o ChromeDriver.
+popd
+if /i not "%~1"=="--no-pause" pause
+exit /b 0
 
-echo ================================
-echo VERIFICACAO .env
-echo ================================
-
-if exist .env (
-    echo [OK] arquivo .env encontrado.
-) else (
-    echo [WARN] arquivo .env nao encontrado.
-    echo Criando .env.example...
-
-    (
-        echo LOGIN_URL=https://seusite.com/login
-        echo USERNAME=seu_usuario
-        echo PASSWORD=sua_senha
-        echo.
-        echo COLETA_DESTINO_URL=https://seusite.com/destinos
-        echo COLETA_ORIGEM_URL=https://seusite.com/origens
-    ) > .env.example
-
-    echo [OK] .env.example criado!
-    echo Agora copie .env.example para .env e preencha os dados.
-)
-
-echo ================================
-echo Ambiente pronto!
-echo ================================
-pause
+:erro
+echo [ERRO] Falha na preparacao. Confira o Python, o ambiente virtual e a rede.
+popd
+if /i not "%~1"=="--no-pause" pause
+exit /b 1

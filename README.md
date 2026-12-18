@@ -1,204 +1,95 @@
+# MoodleScrapper
 
-# Python Scrapper - Moodle SESI RS
+O scraper coleta os cursos de destino na busca do Moodle e as origens na categoria configurada. Com uma carga anterior em Excel, também gera o relacionamento entre os dois conjuntos para o ASD.
 
-Este projeto é um script em Python com Selenium para automatizar a coleta de **cursos de destino e origem** de uma instância Moodle.  
-Os dados extraídos são salvos em **dois arquivos Excel (`.xlsx`)**, com colunas formatadas de acordo com a estrutura exigida para análise ou importação no sistema ASD.
+## Windows
 
----
+Instale o **Python 3.10 ou superior** (com o launcher `py` ou `python` no PATH) e o **Google Chrome**. Use uma pasta em que você possa gravar arquivos. A instalação de dependências e o primeiro download do driver precisam de acesso à internet.
 
-## Funcionalidades
+1. Clone ou extraia o projeto e abra a pasta.
+2. Execute `setup.bat`. Ele prepara o ambiente virtual `venv`, instala as dependências e copia `.env.example` para `.env` se o arquivo ainda não existir.
+3. Edite o arquivo `.env` com os dados do Moodle. Confira se o editor não acrescentou a extensão `.txt`.
+4. Feche as planilhas de saída no Excel e execute `run.bat`. Aguarde a mensagem de conclusão.
 
-- Login automático no Moodle
-- Busca de cursos por termo específico (`2025/2`, por exemplo)
-- Coleta de dados de cursos de **destino** (via página de busca)
-- Coleta de dados de cursos de **origem** (via página de categorias)
-- Extração de IDs dos cursos diretamente dos links
-- Salvamento em dois arquivos `.xlsx` separados:
-  - `cursos_e_links.xlsx` (destinos)
-  - `ORIGEM.xlsx` (origens)
+Também é possível usar o PowerShell na pasta do projeto.
 
----
-
-## Estrutura dos Arquivos Gerados
-
-### `cursos_e_links.xlsx`  
-Coleta feita na busca por cursos com o termo "2025/2"
-
-| ENDERECO_DESTINO | PARA-DESTINO | ID_DESTINO |
-|------------------|---------------|------------|
-| Link para o curso destino | Nome completo do curso destino | ID extraído do link |
-
----
-
-### `ORIGEM.xlsx`  
-Coleta feita a partir da categoria com ID `31` (origens EJA)
-
-| DE-ORIGEM | ENDERECO_ORIGEM | ID_ORIGEM |
-|-----------|------------------|-----------|
-| Nome da origem (exibido na lista) | Link direto do curso origem | ID extraído do link |
-
-**Importante:** Somente cursos cujo nome comece com `"F1"`, `"F2"`, `"F3"`, etc. ou com `"ED-"` são considerados na coleta de origem.
-
----
-
-## Pré-requisitos
-
-- Python 3.10 ou superior
-- Google Chrome instalado
-- ChromeDriver compatível com a versão do seu navegador
-- Git (opcional, para clonar o repositório)
-
----
-
-## RUN
-
-Caso deseje automatizar o processo de preparação do ambiente e instalação de dependências, rode como Administrador o arquivo `run.bat`.
-Este script faz tudo por você:
-- Instala o Python (caso não tenha).
-- Instala o Google Chrome (caso não tenha).
-- Baixa automaticamente o ChromeDriver.
-- Cria o ambiente virtual.
-- Instala as dependências.
-- Executa o script principal main.py.
-- Recomendado para usuários iniciantes ou que desejam evitar configurações manuais.
-
----
-
-## Instalação do ChromeDriver
-
-1. Verifique a versão do Chrome em `chrome://settings/help`
-2. Acesse: https://developer.chrome.com/docs/chromedriver/downloads
-3. Baixe o `chromedriver-win64.zip` correspondente
-4. Extraia o `chromedriver.exe` para a raiz do projeto
-
----
-
-## Como preparar o ambiente
-
-### Opção 1: Instalação automática com `setup.bat`
-
-Execute com duplo clique ou terminal:
-
-```
-setup.bat
+```powershell
+.\setup.bat
+notepad .env
+.\run.bat
 ```
 
-Isso irá:
+O Selenium Manager seleciona e baixa o ChromeDriver. Nenhum dos scripts exige um `chromedriver.exe` na pasta, ativação manual do ambiente ou execução como administrador. Se houver um driver antigo no PATH, verifique a compatibilidade com o Chrome.
 
-- Criar o ambiente virtual
-- Instalar as dependências listadas no `requirements.txt`
+## macOS e Linux
 
----
+Com Python 3.10 ou superior e Google Chrome instalados, execute na raiz do projeto.
 
-### Opção 2: Instalação manual
-
-1. Crie o ambiente virtual:
-```
-python -m venv venv
-```
-
-2. Ative o ambiente:
-
-No CMD:
-```
-venv\Scripts\activate.bat
+```sh
+python3 -m venv venv
+venv/bin/python -m pip install -r requirements.txt
+cp -n .env.example .env
+# Edite o arquivo .env antes de continuar.
+venv/bin/python main.py
 ```
 
-No PowerShell:
-```
-venv\Scripts\Activate.ps1
-```
+## Configuração
 
-3. Instale as dependências:
-```
-pip install -r requirements.txt
-```
+Substitua os exemplos pelas URLs completas da sua instância. Use a primeira página da busca de destinos e uma categoria com as origens visíveis em uma página.
 
-4. Crie e configure o arquivo .env
-```
-LOGIN_URL=https://seusite.com/login
-USERNAME=seu_usuario
-PASSWORD=sua_senha
-
-COLETA_DESTINO_URL=https://seusite.com/destinos
-COLETA_ORIGEM_URL=https://seusite.com/origens
+```dotenv
+LOGIN_URL=https://moodle.example.org/login/index.php
+MOODLE_USERNAME=seu_usuario
+MOODLE_PASSWORD="sua senha"
+COLETA_DESTINO_URL=https://moodle.example.org/search/index.php?q=2026%2F2
+COLETA_ORIGEM_URL=https://moodle.example.org/course/index.php?categoryid=31
+ARQUIVO_REFERENCIA=
 ```
 
----
+- As variáveis de ambiente com esses nomes têm prioridade. Os nomes antigos `USERNAME` e `PASSWORD` continuam válidos dentro do arquivo `.env`. O scraper ignora o `USERNAME` do sistema operacional.
+- A autenticação usa o formulário padrão do Moodle. A busca espera links de curso em `div.result h4.result-title` e paginação pelo parâmetro `page`. Na página de origens, o filtro seleciona links `a.aalink` com nome iniciado por F seguido de dígitos ou por ED-.
+- Deixe `ARQUIVO_REFERENCIA` vazio para coletar apenas as duas planilhas. Para gerar o relacionamento automaticamente, indique uma carga anterior, por exemplo `ARQUIVO_REFERENCIA="C:/Dados/carga anterior.xlsx"`. Caminhos relativos partem da raiz do projeto.
 
-## Como executar
+## Arquivos e retomada
 
-1. Ative o ambiente virtual
-2. Execute o script principal:
-```
-python main.py
-```
+| Arquivo na raiz | Conteúdo |
+| --- | --- |
+| `cursos_e_links.xlsx` | Destinos únicos por ID ou, na ausência do ID, por link. Colunas `ENDERECO_DESTINO`, `PARA-DESTINO` e `ID_DESTINO`. |
+| `ORIGEM.xlsx` | Origens filtradas. Colunas `DE-ORIGEM`, `ENDERECO_ORIGEM` e `ID_ORIGEM`. |
+| `cursos_e_links.parcial.xlsx` | Progresso da busca. Ao chegar à última página, substitui o Excel de destinos. |
+| `checkpoint_destinos.json` | Dados, identificação da coleta e próxima página para retomada. |
+| `relacionamento_origem_destino.xlsx` | Resultado opcional com as abas `final`, `auditoria` e `mapa`. |
 
-Os arquivos `cursos_e_links.xlsx` e `ORIGEM.xlsx` serão salvos na raiz do projeto.
+O scraper salva cada página e renova a sessão a cada 50 páginas. As origens usam outra sessão. Após uma interrupção na busca, execute novamente o mesmo comando. Só há retomada de um checkpoint incompleto com o mesmo usuário e as mesmas URLs. Uma coleta concluída, um checkpoint antigo sem identificação ou uma mudança de semestre na URL iniciam uma nova busca. Não se infere a página pelo número de linhas de um Excel anterior.
 
----
+Para descartar a retomada, use `.\run.bat --nova-coleta` ou `venv/bin/python main.py --nova-coleta`. A nova busca substitui o checkpoint ao salvar a primeira página. Arquive as saídas antes de mudar de semestre se precisar manter um histórico.
 
-## Segurança
+Falhas de login, navegação, gravação ou relacionamento interrompem a execução com código diferente de zero. Os arquivos finais de etapas anteriores podem permanecer na pasta. Confira o resultado da execução antes de usar as planilhas. Não execute duas coletas simultâneas na mesma pasta.
 
-As credenciais do Moodle estão no código-fonte por padrão, mas você pode movê-las para um arquivo `.env` utilizando a biblioteca `python-dotenv`.
+## Relacionamento de cursos
 
-Esse `.env` deve ser incluído no `.gitignore`.
+A carga de referência deve conter `Desc_origem`, `ID_origem` e `PARA-DESTINO` na aba `final` ou, se ausente, na primeira aba. Para usar uma saída anterior como referência, salve uma cópia com outro nome.
 
----
+O scraper normaliza espaços e maiúsculas e usa o trecho antes de ` - AAAA/1 - ` ou ` - AAAA/2 - ` como chave. Assim, `Matemática - 2026/1 - A` e `Matemática - 2027/2 - B` compartilham a chave `MATEMÁTICA`. A origem indicada pela referência deve existir em `ORIGEM.xlsx` com o mesmo ID. Conflitos, destinos sem correspondência e IDs divergentes interrompem a geração antes de substituir o resultado.
 
-## Arquivos ignorados (.gitignore)
+A aba `final` contém `Desc_origem`, `ID_origem`, `PARA-DESTINO` e `ID_DESTINO`, nessa ordem. A aba `auditoria` resume as contagens e `mapa` mostra as associações da referência.
 
-- `chromedriver.exe`
-- `venv/`
-- `__pycache__/`
-- `*.pyc`
-- `cursos_e_links.xlsx`
-- `ORIGEM.xlsx`
-- `.env`
+Para refazer apenas o relacionamento, confira se os dois arquivos finais de coleta pertencem ao mesmo período. Esse modo dispensa login e navegador. O argumento `--referencia` tem prioridade sobre `ARQUIVO_REFERENCIA`.
 
----
-
-## IMPORTANTE: 
-Crie um arquivo .env na raiz do projeto com o seguinte conteúdo:
-```
-LOGIN_URL=https://seusite.com/login
-USERNAME=seu_usuario
-PASSWORD=sua_senha
-
-COLETA_DESTINO_URL=https://seusite.com/destinos
-COLETA_ORIGEM_URL=https://seusite.com/origens
+```powershell
+.\run.bat --somente-relacionar --referencia "carga anterior.xlsx"
 ```
 
-Onde as variáveis seguem a seguinte lógica:
-
+```sh
+venv/bin/python main.py --somente-relacionar --referencia "carga anterior.xlsx"
 ```
-LOGIN_URL=https://seusite.com/login
-```
-Página de Login
 
-```
-USERNAME=seu_usuario
-PASSWORD=sua_senha
-```
-Login e senha
+## Testes
 
-```
-COLETA_DESTINO_URL=https://seusite.com/destinos
-```
-Define a página inicial onde o script coleta os cursos de destino.
+No Windows, use `.\venv\Scripts\python.exe -m unittest discover -s tests -v`. No macOS ou Linux, use `venv/bin/python -m unittest discover -s tests -v`. Para incluir o teste com Chrome e páginas locais fictícias, defina `$env:TESTAR_CHROME="1"` no PowerShell ou `export TESTAR_CHROME=1` no shell.
 
-```
-COLETA_ORIGEM_URL=https://seusite.com/origens
-```
-Define a página onde o script coleta os cursos de origem.
-(Nessa etapa filtra-se e captura apenas cursos que seguem padrões específicos, como F1, ED-, etc)
+## Uso interno
 
-## Licença
+O uso segue as diretrizes do SESI RS. Mantenha credenciais, checkpoints e planilhas fora do Git.
 
-Este projeto é de uso interno e segue as diretrizes do SESI RS.
-
-### Créditos
-
-Feito por Franco F. Wolff
-- https://www.linkedin.com/in/ffwolff/
-- https://github.com/ffwolff
+Projeto original de [Franco F. Wolff](https://github.com/ffwolff) ([LinkedIn](https://www.linkedin.com/in/ffwolff/)).
