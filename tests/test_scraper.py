@@ -98,6 +98,24 @@ class Coleta(unittest.TestCase):
         self.assertEqual(len(ler_linhas(main.ARQUIVO_DESTINOS, DESTINOS)), 2)
         self.assertTrue(json.loads(main.CHECKPOINT.read_text(encoding="utf-8"))["concluido"])
 
+    def test_login_aguarda_confirmacao_sem_reconsultar_botao(self):
+        driver = Mock()
+        botao = driver.find_element.return_value
+        botao.is_enabled.side_effect = WebDriverException("Documento anterior")
+        driver.execute_script.side_effect = [0, 42]
+        driver.find_elements.return_value = []
+        main.fazer_login(driver, main.WebDriverWait(driver, 1, poll_frequency=0.01), CONFIG)
+        botao.click.assert_called_once()
+        botao.is_enabled.assert_not_called()
+        self.assertEqual(driver.execute_script.call_count, 2)
+
+    def test_login_rejeitado_mostra_mensagem_do_moodle(self):
+        driver = Mock()
+        driver.execute_script.return_value = "0"
+        driver.find_elements.side_effect = [[], [Mock(text="Login inválido")]]
+        with self.assertRaisesRegex(RuntimeError, "Login inválido"):
+            main.login_confirmado(driver)
+
     def test_erro_no_login_fecha_chrome(self):
         chrome = self.iniciar(patch.object(main.webdriver, "Chrome"))
         self.iniciar(patch.object(main, "fazer_login", side_effect=WebDriverException("falhou")))

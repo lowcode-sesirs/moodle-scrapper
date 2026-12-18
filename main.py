@@ -132,21 +132,25 @@ def fazer_login(driver, espera, config):
     driver.get(config.login)
     driver.find_element(By.ID, "username").send_keys(config.usuario)
     driver.find_element(By.ID, "password").send_keys(config.senha)
-    botao = driver.find_element(By.ID, "loginbtn")
-    botao.click()
-    # O page-wrapper também existe no formulário antes do login.
-    espera.until(EC.staleness_of(botao))
-    espera.until(EC.presence_of_element_located((By.ID, "page-wrapper")))
+    driver.find_element(By.ID, "loginbtn").click()
+    # O ChromeDriver pode recusar consultas ao botão do documento anterior.
+    espera.until(login_confirmado, "O Moodle não confirmou o login.")
+
+
+def login_confirmado(driver):
     usuario = driver.execute_script(
         "return (window.M && M.cfg && M.cfg.userId) ? M.cfg.userId : 0;"
     )
     menu = driver.find_elements(By.CSS_SELECTOR, ".usermenu .userbutton, [data-region='user-menu']")
-    if not (usuario and str(usuario) != "0") and not menu:
-        erros = driver.find_elements(
-            By.CSS_SELECTOR, ".loginerrors, .loginerror, .alert-danger, #loginerrormessage"
-        )
-        detalhe = " | ".join(e.text.strip() for e in erros if e.text.strip())
+    if (usuario and str(usuario) != "0") or menu:
+        return True
+    erros = driver.find_elements(
+        By.CSS_SELECTOR, ".loginerrors, .loginerror, .alert-danger, #loginerrormessage"
+    )
+    detalhe = " | ".join(e.text.strip() for e in erros if e.text.strip())
+    if detalhe:
         raise RuntimeError(f"O Moodle não confirmou o login. {detalhe}")
+    return False
 
 
 @contextmanager
