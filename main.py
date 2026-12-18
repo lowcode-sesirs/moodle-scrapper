@@ -46,8 +46,11 @@ class Config:
 
 
 def configuracao(env):
+    def valor_de(nome):
+        return os.getenv(nome) or env.get(nome)
+
     def obrigatoria(nome, legado=None):
-        valor = os.getenv(nome) or env.get(nome)
+        valor = valor_de(nome)
         if not valor and legado:
             # USERNAME do Windows é o usuário do computador.
             valor = env.get(legado)
@@ -56,16 +59,37 @@ def configuracao(env):
         return valor
 
     def url(nome):
-        valor = obrigatoria(nome)
+        valor = obrigatoria(nome).strip()
         partes = urlsplit(valor)
         if partes.scheme not in ("http", "https") or not partes.hostname:
             raise ValueError(f"URL inválida em {nome}")
         return valor
 
+    # O formato antigo continua disponível para buscas com filtros personalizados.
+    novos = ("MOODLE_URL", "SEMESTRE", "CATEGORIA_ORIGEM")
+    antigos = ("LOGIN_URL", "COLETA_DESTINO_URL", "COLETA_ORIGEM_URL")
+    if any(valor_de(k) for k in antigos) and not any(valor_de(k) for k in novos):
+        login, destino, origem = (url(k) for k in antigos)
+    else:
+        base = url("MOODLE_URL").rstrip("/")
+        partes = urlsplit(base)
+        if (partes.username is not None or re.search(r"[?#\s\\]", base)
+                or partes.path.lower().endswith(".php")):
+            raise ValueError("Use apenas o endereço base do Moodle em MOODLE_URL")
+        semestre = obrigatoria("SEMESTRE").strip()
+        categoria = obrigatoria("CATEGORIA_ORIGEM").strip()
+        if not re.fullmatch(r"[0-9]{4}/[12]", semestre):
+            raise ValueError("SEMESTRE deve ter o formato AAAA/1 ou AAAA/2, por exemplo 2026/2")
+        if not re.fullmatch(r"[1-9][0-9]*", categoria):
+            raise ValueError("CATEGORIA_ORIGEM deve ser um número inteiro positivo, por exemplo 31")
+
+        login = f"{base}/login/index.php"
+        destino = f"{base}/search/index.php?q={semestre}"
+        origem = f"{base}/course/index.php?categoryid={categoria}"
+
     return Config(
-        url("LOGIN_URL"), obrigatoria("MOODLE_USERNAME", "USERNAME"),
-        obrigatoria("MOODLE_PASSWORD", "PASSWORD"), url("COLETA_DESTINO_URL"),
-        url("COLETA_ORIGEM_URL"),
+        login, obrigatoria("MOODLE_USERNAME", "USERNAME"),
+        obrigatoria("MOODLE_PASSWORD", "PASSWORD"), destino, origem,
     )
 
 

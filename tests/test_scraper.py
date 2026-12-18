@@ -17,6 +17,8 @@ from planilhas import (
 )
 
 CONFIG = main.Config("https://teste/login", "aluno", "senha", "https://teste/busca?q=2026", "https://teste/origem")
+ENV = dict(MOODLE_URL="https://teste/moodle/", SEMESTRE="2026/2", CATEGORIA_ORIGEM="31",
+           MOODLE_USERNAME="aluno", MOODLE_PASSWORD="senha")
 PROXIMA = CONFIG.destino + "&page=1"
 DESTINO = ["https://teste/course/view.php?id=11", "Matemática - 2027/1 - A", "11"]
 ORIGEM = ["F1", "https://teste/course/view.php?id=9", "9"]
@@ -39,7 +41,8 @@ class Coleta(unittest.TestCase):
         self.iniciar(patch.multiple(main, RAIZ=self.raiz, **arquivos))
         self.iniciar(patch.dict(os.environ, {"USERNAME": "usuario_do_windows"}))
         for key in ("LOGIN_URL", "MOODLE_USERNAME", "MOODLE_PASSWORD", "COLETA_DESTINO_URL",
-                    "COLETA_ORIGEM_URL", "ARQUIVO_REFERENCIA"):
+                    "COLETA_ORIGEM_URL", "ARQUIVO_REFERENCIA", "MOODLE_URL", "SEMESTRE",
+                    "CATEGORIA_ORIGEM"):
             os.environ.pop(key, None)
         self.saida = self.iniciar(redirect_stdout(io.StringIO()))
         self.erros = self.iniciar(redirect_stderr(io.StringIO()))
@@ -48,6 +51,35 @@ class Coleta(unittest.TestCase):
         valor = contexto.__enter__()
         self.addCleanup(contexto.__exit__, None, None, None)
         return valor
+
+    def test_urls_automaticas_preservam_subpasta_e_ignoram_urls_antigas(self):
+        config = main.configuracao(dict(ENV, LOGIN_URL="https://antigo/login",
+                                       COLETA_DESTINO_URL="https://antigo/?q=2020/1",
+                                       COLETA_ORIGEM_URL="https://antigo/?categoryid=2"))
+        self.assertEqual(config.login, "https://teste/moodle/login/index.php")
+        self.assertEqual(config.destino, "https://teste/moodle/search/index.php?q=2026/2")
+        self.assertEqual(config.origem, "https://teste/moodle/course/index.php?categoryid=31")
+
+    def test_troca_de_semestre_ou_categoria_inicia_nova_coleta(self):
+        config = main.configuracao(ENV)
+        main.salvar_checkpoint(config, [DESTINO], config.destino + "&page=1", 1)
+        semestre = main.configuracao(dict(ENV, SEMESTRE="2027/1"))
+        self.assertEqual(semestre, replace(config, destino="https://teste/moodle/search/index.php?q=2027/1"))
+        os.environ["CATEGORIA_ORIGEM"] = "42"
+        categoria = main.configuracao(ENV)
+        self.assertEqual(categoria, replace(config, origem="https://teste/moodle/course/index.php?categoryid=42"))
+        for nova in (semestre, categoria):
+            self.assertEqual(main.carregar_estado(nova, False), ([], nova.destino, 0))
+
+    def test_configuracao_invalida_indica_o_campo(self):
+        for campo, valores in {
+            "MOODLE_URL": ["", "teste", "https://teste/login/index.php", "https://teste/?q=1"],
+            "SEMESTRE": ["", "26/1", "2026/3", "2026%2F2", "2026/2&page=1"],
+            "CATEGORIA_ORIGEM": ["", "0", "-2", "categoryid=31", "31&x=1"],
+        }.items():
+            for valor in valores:
+                with self.subTest(campo=campo, valor=valor), self.assertRaisesRegex(ValueError, campo):
+                    main.configuracao({**ENV, campo: valor})
 
     def test_usuario_windows_nao_substitui_login(self):
         env = dict(LOGIN_URL=CONFIG.login, USERNAME=CONFIG.usuario, PASSWORD=CONFIG.senha,

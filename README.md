@@ -5,7 +5,7 @@ O MoodleScrapper busca os cursos de um semestre no Moodle, lista os cursos de or
 | O que você quer fazer? | Por onde começar |
 | --- | --- |
 | Rodar pela primeira vez | [1. Preparar o ambiente](#1-preparar-o-ambiente) |
-| Trocar o semestre ou a categoria | [2. Obter as URLs no Moodle](#2-obter-as-urls-no-moodle) |
+| Trocar o semestre ou a categoria | [Trocar o semestre ou a categoria](#trocar-o-semestre-ou-a-categoria) |
 | Preencher o arquivo de configuração | [3. Configurar o arquivo .env](#3-configurar-o-arquivo-env) |
 | Usar uma carga anterior | [4. Preparar a referência](#4-preparar-a-referência-opcional) |
 | Executar e validar a coleta | [5. Executar](#5-executar) e [6. Conferir as planilhas](#6-conferir-as-planilhas) |
@@ -13,18 +13,24 @@ O MoodleScrapper busca os cursos de um semestre no Moodle, lista os cursos de or
 | Cruzar planilhas já coletadas | [Refazer apenas o relacionamento](#refazer-apenas-o-relacionamento) |
 | Entender um erro | [Solução de problemas](#solução-de-problemas) |
 
-## Troca rápida de semestre
+## Trocar o semestre ou a categoria
 
-Se a última coleta funcionou e a categoria de origem continua a mesma, **altere apenas o valor de `q` em `COLETA_DESTINO_URL`**. O programa lê a URL completa do `.env`. Ele não calcula o semestre pela data do computador.
+Depois da primeira configuração, basta editar os dois primeiros campos do `.env`, na pasta de `main.py`.
 
-1. Guarde uma cópia das planilhas anteriores em outra pasta. Os nomes de saída são fixos.
-2. Abra o `.env` na mesma pasta de `main.py`. Localize a linha que contém `COLETA_DESTINO_URL`.
-3. Por exemplo, para passar de **2026/2** para **2027/1**, troque `q=2026/2` por `q=2027/1`. Se a barra estiver codificada, troque `q=2026%2F2` por `q=2027%2F1`. Preserve o domínio e os demais filtros necessários. Remova `&page=...`, se houver.
-4. Com o Moodle aberto e autenticado, cole a URL nova no navegador. Confira se aparecem cursos do período esperado desde a primeira página.
-5. Se usar `ARQUIVO_REFERENCIA`, confira se o caminho ainda aponta para a carga correta. Salve o `.env` e feche os arquivos de saída no Excel.
-6. Execute `.\run.bat` no Windows ou `venv/bin/python main.py` no macOS/Linux. [Confira as planilhas](#6-conferir-as-planilhas) antes de usar a carga.
+```dotenv
+SEMESTRE=2026/2
+CATEGORIA_ORIGEM=31
+```
 
-A mudança da URL inicia uma busca nova automaticamente. Não é preciso apagar o checkpoint ou editar o código Python.
+1. Se precisar manter o histórico, copie as planilhas anteriores para outra pasta. Os nomes dos arquivos de saída são fixos.
+2. Para pesquisar o primeiro semestre de 2027, altere somente a primeira linha para `SEMESTRE=2027/1`. Use a barra `/` e o número do semestre, 1 ou 2.
+3. Se os cursos de origem mudaram de categoria, informe o [número da nova categoria](#c-identificar-a-categoria-de-origem), por exemplo `CATEGORIA_ORIGEM=42`. Se continuarem na mesma, mantenha o valor anterior.
+4. Salve o `.env`, feche as planilhas de saída no Excel e execute `.\run.bat` no Windows ou `venv/bin/python main.py` no macOS/Linux.
+5. [Confira os arquivos gerados](#6-conferir-as-planilhas) antes de usar a carga.
+
+O programa monta as URLs automaticamente e começa uma nova busca quando o semestre ou a categoria muda. Você pode manter o checkpoint na pasta.
+
+Se o seu arquivo ainda contém três URLs completas, veja [como migrar a configuração antiga](#migrar-a-configuração-antiga).
 
 ## 1. Preparar o ambiente
 
@@ -59,88 +65,79 @@ Os scripts usam o Python do ambiente virtual diretamente. Você pode executá-lo
 
 3. Abra o `.env` em um editor de texto, por exemplo com `nano .env`. A opção `-n` do comando de cópia preserva um arquivo existente.
 
-## 2. Obter as URLs no Moodle
+## 2. Identificar o Moodle, o semestre e a categoria
 
-Use a mesma conta que fará a coleta. Nos exemplos deste guia, **`moodle.example.org` é fictício**. Copie do navegador o endereço da sua instalação, incluindo qualquer caminho antes de `/login`, `/search` ou `/course`.
+### A. Descobrir a base do Moodle
 
-### A. Página de login
+1. Abra a página de login em uma janela privativa do navegador.
+2. Na barra de endereços, identifique o trecho que vem antes de `/login/index.php`. Esse é o valor de `MOODLE_URL`. Preserve o `https://` e a subpasta da instalação, se houver.
 
-1. Abra uma janela privativa do navegador e acesse o Moodle.
-2. Vá até a página em que aparecem os campos de usuário e senha. Copie a URL da barra de endereços antes de entrar. O caminho típico é `/login/index.php`.
-3. Guarde o endereço para `LOGIN_URL`. Use o endereço estável do formulário, sem tokens temporários de sessão.
-4. Entre no Moodle para localizar as próximas duas URLs. Se a conta exigir uma etapa interativa externa, como confirmação no celular, o scraper não automatiza essa etapa.
+   | Página de login | Valor de `MOODLE_URL` |
+   | --- | --- |
+   | `https://moodle.example.org/login/index.php` | `https://moodle.example.org` |
+   | `https://escola.example.org/moodle/login/index.php` | `https://escola.example.org/moodle` |
 
-### B. Pesquisa de destinos e parâmetro `q`
+3. Substitua o domínio fictício pelo da sua instituição. Deixe de fora os parâmetros de busca, identificadores de sessão e credenciais.
+4. Entre com a conta que fará a coleta. O scraper usa o formulário padrão do Moodle. Etapas interativas externas, como confirmação no celular, não são automatizadas.
 
-O **destino** é o curso do período que receberá o conteúdo. O parâmetro `q` é o texto que o Moodle vai pesquisar.
+### B. Confirmar o semestre de destino
 
-1. Abra a busca global do Moodle e digite o período desejado, por exemplo `2026/2`.
-2. Execute a pesquisa. Verifique se os resultados incluem links para cursos e abra um deles em outra aba para conferir o nome e o semestre.
-3. Volte à **primeira página dos resultados**. Copie a URL da busca, com o caminho `/search/index.php` e o parâmetro `q`. Uma URL como `/course/view.php?id=123` abre um único curso e não serve para a busca.
-4. Cole a URL completa em `COLETA_DESTINO_URL`. Preserve os filtros necessários. Se copiou uma página intermediária, volte à primeira e copie novamente.
+1. Abra a busca global do Moodle e digite o semestre desejado, por exemplo `2026/2`.
+2. Confira se os resultados incluem os cursos de **destino** que receberão o conteúdo. O scraper coleta os links de curso retornados pelo Moodle sem aplicar um segundo filtro de semestre ao nome.
+3. Informe o texto da pesquisa em `SEMESTRE`, no formato `AAAA/1` ou `AAAA/2`. Mesmo se a URL mostrar `q=2026%2F2`, escreva `SEMESTRE=2026/2`. O navegador pode representar a barra como `%2F`.
 
-| Pesquisa digitada | Trecho da URL com barra | Forma codificada equivalente |
-| --- | --- | --- |
-| `2026/1` | `?q=2026/1` | `?q=2026%2F1` |
-| `2026/2` | `?q=2026/2` | `?q=2026%2F2` |
-| `2027/1` | `?q=2027/1` | `?q=2027%2F1` |
+### C. Identificar a categoria de origem
 
-Para buscar o primeiro semestre de 2027, use a linha abaixo com o domínio do seu Moodle.
+1. Abra no Moodle a categoria que reúne os cursos de **origem** usados como modelo.
+2. Procure `categoryid` na barra de endereços. Se ela mostrar `/course/index.php?categoryid=31`, use `CATEGORIA_ORIGEM=31`. O `id` de um curso individual em `/course/view.php?id=...` identifica outro objeto.
+3. Confira se a categoria lista as origens esperadas. O scraper aceita nomes iniciados por `F` seguido de dígitos, como `F1` e `F12`, ou por `ED-`. O filtro diferencia maiúsculas de minúsculas.
 
-```dotenv
-COLETA_DESTINO_URL=https://moodle.example.org/search/index.php?q=2027%2F1
-```
-
-O caractere `?` inicia os parâmetros da URL. O `&` separa parâmetros e `%2F` representa a barra `/`. Se a barra já estiver codificada, preserve `%2F` como está.
-
-**Por que remover `page`?** Na busca do Moodle, a primeira página corresponde a `page=0` ou à ausência de `page`. Uma URL com `?q=2026%2F2&page=1` começa na segunda página e deixa os primeiros cursos de fora. O scraper segue os links das próximas páginas automaticamente.
-
-O Moodle decide quais resultados correspondem a `q`. O scraper coleta os links de cursos encontrados sem aplicar outro filtro de semestre ao nome. Por isso, confira uma amostra dos resultados no navegador.
-
-### C. Categoria de origens e parâmetro `categoryid`
-
-A **origem** identifica o curso usado como modelo. O parâmetro `categoryid` identifica a categoria que reúne esses cursos.
-
-1. Navegue pela lista de categorias do Moodle e abra a categoria dos cursos de origem. Para as origens EJA do exemplo, a categoria é `31`.
-2. Confira se a barra de endereços contém `/course/index.php?categoryid=31` ou o número da categoria desejada. O `id` de um curso individual é diferente do `categoryid` da categoria.
-3. Confira se a página lista os cursos esperados. O scraper aceita nomes que começam com `F` seguido de dígitos, como `F1` e `F12`, ou com `ED-`. O filtro diferencia maiúsculas de minúsculas.
-4. Copie a URL da categoria para `COLETA_ORIGEM_URL`. Para usar outra categoria, abra-a e copie o endereço correspondente. Se a categoria continuar a mesma, mantenha o valor ao mudar de semestre.
-
-Por exemplo, se o Moodle mostrar `categoryid=42` na categoria desejada, atualize a linha de origens e mantenha a pesquisa de destinos como está.
-
-```dotenv
-COLETA_ORIGEM_URL=https://moodle.example.org/course/index.php?categoryid=42
-```
-
-> **A coleta de origens lê somente a página informada.** Se a categoria tiver várias páginas, use uma opção de exibir todos os cursos, quando disponível, e confirme que a URL copiada reabre a lista completa. Caso contrário, a coleta pode omitir origens.
+> **A coleta de origens lê apenas a primeira página da categoria.** Se a lista ocupar várias páginas, confira se existe uma URL que exiba todas as origens. Para preservar filtros adicionais nessa URL, use o [formato com URLs completas](#migrar-a-configuração-antiga).
 
 ## 3. Configurar o arquivo .env
 
-Edite o arquivo **`.env`** na raiz do projeto. Use o modelo abaixo para conferir os nomes dos campos. Substitua as URLs, o usuário e a senha pelos seus dados.
+Abra o `.env` na raiz do projeto. Na primeira execução, preencha o endereço da instituição e as credenciais, além dos dados da coleta. O arquivo [`.env.example`](.env.example) serve como modelo.
 
 ```dotenv
-LOGIN_URL=https://moodle.example.org/login/index.php
+SEMESTRE=2026/2
+CATEGORIA_ORIGEM=31
+
+MOODLE_URL=https://moodle.example.org
 MOODLE_USERNAME=seu_usuario_moodle
 MOODLE_PASSWORD="sua senha do Moodle"
-
-COLETA_DESTINO_URL=https://moodle.example.org/search/index.php?q=2026%2F2
-COLETA_ORIGEM_URL=https://moodle.example.org/course/index.php?categoryid=31
 
 ARQUIVO_REFERENCIA=
 ```
 
 | Variável | O que preencher |
 | --- | --- |
-| `LOGIN_URL` | URL completa do formulário de login da etapa 2A. |
+| `SEMESTRE` | Ano com quatro dígitos, barra e semestre 1 ou 2. |
+| `CATEGORIA_ORIGEM` | Número inteiro positivo da categoria, sem o prefixo `categoryid=`. |
+| `MOODLE_URL` | Endereço base da instalação, incluindo uma eventual subpasta. |
 | `MOODLE_USERNAME` | Usuário que você digita no Moodle. |
 | `MOODLE_PASSWORD` | Senha da conta. Use aspas se houver espaços ou `#`. |
-| `COLETA_DESTINO_URL` | URL da primeira página da busca da etapa 2B, incluindo `q`. |
-| `COLETA_ORIGEM_URL` | URL da categoria da etapa 2C, incluindo `categoryid`. |
-| `ARQUIVO_REFERENCIA` | Opcional. Deixe vazio para gerar apenas as planilhas de coleta ou informe a carga anterior conforme a etapa 4. |
+| `ARQUIVO_REFERENCIA` | Opcional. Deixe vazio para gerar somente as duas planilhas de coleta ou informe a carga anterior conforme a etapa 4. |
 
-Salve o arquivo em UTF-8. Não compartilhe o `.env` nem inclua credenciais em capturas de tela. O arquivo [`.env.example`](.env.example) serve de modelo para novas instalações.
+Salve o arquivo em UTF-8. Não compartilhe o `.env` nem inclua credenciais em capturas de tela. Valores não vazios de variáveis com os mesmos nomes definidos no sistema ou no terminal têm prioridade sobre o arquivo.
 
-**Se uma alteração parecer ignorada**, confira se há variáveis de ambiente com os mesmos nomes. Valores não vazios definidos no sistema ou terminal têm prioridade sobre o `.env`. Em arquivos antigos, `USERNAME` e `PASSWORD` ainda funcionam como alternativas dentro do `.env`. O programa ignora o `USERNAME` do sistema operacional, que no Windows pode identificar o usuário do computador.
+### Como o programa monta as URLs
+
+Com esse exemplo, o programa abre os endereços abaixo. A pesquisa começa na primeira página e segue os links de paginação automaticamente.
+
+| Página | URL gerada |
+| --- | --- |
+| Login | `https://moodle.example.org/login/index.php` |
+| Destinos | `https://moodle.example.org/search/index.php?q=2026/2` |
+| Origens | `https://moodle.example.org/course/index.php?categoryid=31` |
+
+### Migrar a configuração antiga
+
+1. Em `LOGIN_URL`, copie o trecho anterior a `/login/index.php` para `MOODLE_URL`.
+2. Em `COLETA_DESTINO_URL`, leia o valor de `q` e preencha `SEMESTRE`. Substitua `%2F` por `/`.
+3. Em `COLETA_ORIGEM_URL`, copie o número de `categoryid` para `CATEGORIA_ORIGEM`.
+4. Remova as três linhas antigas de URL. Preserve as credenciais e a referência, se houver. Os nomes antigos `USERNAME` e `PASSWORD` continuam aceitos dentro do arquivo. O programa ignora o `USERNAME` do sistema operacional.
+
+O formato antigo permanece disponível para instalações com caminhos ou filtros personalizados. Para usá-lo, mantenha as três URLs completas e deixe `MOODLE_URL`, `SEMESTRE` e `CATEGORIA_ORIGEM` sem valor no arquivo e no ambiente. Preencher qualquer um desses três campos ativa o formato simplificado, que exige os outros dois e ignora as URLs antigas.
 
 ## 4. Preparar a referência (opcional)
 
@@ -219,8 +216,8 @@ A cada página de destinos, o programa grava `cursos_e_links.parcial.xlsx` e sal
 
 | Situação | Como proceder |
 | --- | --- |
-| O navegador caiu ou a busca foi interrompida | Corrija a causa e execute o mesmo comando. Com o mesmo usuário e as mesmas três URLs, o programa retoma da próxima página registrada. |
-| Você mudou de semestre, categoria, URL de login ou usuário | Execute normalmente. A nova configuração inicia outra busca. Até trocar `/` por `%2F` altera o texto da URL usado para identificar a coleta. |
+| O navegador caiu ou a busca foi interrompida | Corrija a causa e execute o mesmo comando. Com o mesmo usuário e as mesmas URLs geradas, o programa retoma da próxima página registrada. |
+| Você mudou de semestre, categoria, endereço do Moodle ou usuário | Execute normalmente. A nova configuração inicia outra busca. |
 | A busca de destinos já terminou ou o checkpoint antigo não identifica a coleta | Uma execução normal começa outra busca. O programa não deduz a página pelo tamanho da planilha. |
 | O checkpoint está inválido ou você quer ignorar o progresso | Use `--nova-coleta`. A primeira página salva substitui o checkpoint anterior. |
 | Apenas o relacionamento falhou e as duas planilhas da coleta estão completas | Corrija a referência ou os dados e use `--somente-relacionar`. |
@@ -260,10 +257,10 @@ Para consultar as opções sem iniciar a coleta, use `.\run.bat --help` ou `venv
 | `Execute setup.bat primeiro` ou Python não encontrado | Confirme a versão do Python, abra um novo terminal após a instalação e rode `setup.bat` na pasta do projeto. |
 | O Chrome não inicia ou o driver não é encontrado | Verifique a instalação do Chrome, o acesso da rede ao download do driver e a presença de versões antigas do ChromeDriver no PATH. |
 | `Preencha ... no .env` | Confirme que editou `.env` na pasta de `main.py`, que o arquivo não termina em `.txt` e que os campos obrigatórios têm valor. |
-| `O Moodle não confirmou o login` | Teste o endereço e as credenciais em uma janela privativa. Confira se o formulário é o padrão do Moodle e se há uma etapa extra de autenticação. |
-| `Nenhum curso encontrado` ou semestre incorreto | Abra a URL de destino com a mesma conta. Confira `q`, a ausência de `page` e os links de curso nos resultados. Revise também variáveis definidas no terminal. |
+| `O Moodle não confirmou o login` | Confira `MOODLE_URL` e teste as credenciais em uma janela privativa. Confira se o formulário é o padrão do Moodle e se há uma etapa extra de autenticação. |
+| `Nenhum curso encontrado` ou semestre incorreto | Pesquise o valor de `SEMESTRE` na busca global com a mesma conta. Confira os links de cursos nos resultados. Revise também variáveis definidas no terminal. |
 | `Paginação inválida` | Verifique no navegador se o próximo link mantém o domínio e avança o parâmetro `page` em uma unidade. |
-| Faltam origens | Confira `categoryid`, os prefixos `F1`, `F2`, `ED-` e se todos os cursos aparecem na página informada. |
+| Faltam origens | Compare `CATEGORIA_ORIGEM` com o `categoryid` da categoria. Confira os prefixos `F1`, `F2`, `ED-` e se todos os cursos aparecem na página informada. |
 | `PermissionError` ou acesso negado | Feche os arquivos Excel, inclusive a planilha parcial. Confirme a permissão de escrita na pasta e execute novamente. |
 | Referência ausente ou coluna inválida | Confira o caminho, a aba e os cabeçalhos da etapa 4. Para coletar sem cruzar, deixe `ARQUIVO_REFERENCIA` vazio e remova `--referencia` do comando. |
 | `Destino sem correspondência` ou `origens conflitantes` | Localize a chave mencionada na mensagem. Confira a grafia e a etapa da disciplina e corrija a associação na referência. |
